@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>neural_net</title>
+<style>
+  :root {
+    --bg: #0f1218; --panel: #171b24; --line: #262c39; --text: #d7dce6; --muted: #8590a6;
+    --up: #2ebd85; --down: #e5534b; --accent: #5b9dff;
+    --train: rgba(91,157,255,.10); --val: rgba(240,180,60,.12); --test: rgba(190,110,240,.12);
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 20px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  nav { display: flex; gap: 4px; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
+  nav button.active { color: var(--text); border-color: var(--accent); }
+  select, input, button.btn { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  button.btn { cursor: pointer; }
+  button.btn:hover { border-color: var(--accent); }
+  main { padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .card .k { color: var(--muted); font-size: 12px; }
+  .card .v { font-size: 18px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .card .v.warn { color: #f0b43c; } .card .v.ok { color: var(--up); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+  section h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .toolbar label { color: var(--muted); font-size: 12px; }
+  .seg { display: inline-flex; } .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; margin: 0; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #chartWrap { position: relative; height: 460px; }
+  canvas { width: 100%; height: 100%; display: block; }
+  #tip { position: absolute; pointer-events: none; background: #0b0e14ee; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); font-size: 13px; }
+  th:first-child, td:first-child { text-align: left; } th { color: var(--muted); font-weight: 500; }
+  #featTable td:nth-child(2), #featTable th:nth-child(2), #runsTable td:nth-child(2), #runsTable th:nth-child(2), #runsTable td:nth-child(3), #runsTable th:nth-child(3) { text-align: left; }
+  tr.sel td { background: #1d2a44; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #1d2330; }
+  .pager { display: flex; gap: 10px; align-items: center; margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .form label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12px; }
+  .form input, .form select { width: 100%; }
+  .chk { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+  .chk label { flex-direction: row; align-items: center; gap: 5px; color: var(--text); font-size: 13px; }
+  .badge { padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #262c39; }
+  .badge.running, .badge.starting { background: #17324d; color: var(--accent); }
+  .badge.finished { background: #12332a; color: var(--up); }
+  .badge.stopped, .badge.crashed, .badge.error { background: #3a1d1d; color: var(--down); }
+  pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 12px; max-height: 200px; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+  .cwrap { height: 240px; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>neural_net</h1>
+  <nav><button class="active" data-tab="data">Data</button><button data-tab="features">Features</button><button data-tab="training">Training</button><button data-tab="evolution">Evolution</button><button data-tab="predictions">Predictions</button><button data-tab="evaluation">Evaluation</button></nav>
+  <span style="flex:1"></span>
+  <label class="muted">Project</label>
+  <select id="project"></select>
+</header>
+
+<main id="tab-data">
+  <div class="cards" id="cards"></div>
+
+  <section>
+    <h2>Chart</h2>
+    <div class="toolbar">
+      <div class="seg" id="tf"></div>
+      <label>From</label><input type="date" id="from">
+      <label>To</label><input type="date" id="to">
+      <button class="btn" id="apply">Apply</button>
+      <button class="btn" id="reset">Reset</button>
+      <span class="muted" id="chartInfo"></span>
+    </div>
+    <div id="chartWrap"><canvas id="chart"></canvas><div id="tip"></div></div>
+    <div class="legend">
+      <span><i style="background:var(--train)"></i>train</span>
+      <span><i style="background:var(--val)"></i>validation</span>
+      <span><i style="background:var(--test)"></i>test</span>
+      <span>wheel = zoom · drag = pan · double-click = reset view</span>
+    </div>
+  </section>
+
+  <div class="two">
+    <section>
+      <h2>By year</h2>
+      <table id="years"></table>
+    </section>
+    <section>
+      <h2>Gaps (missing candles) <span class="muted" id="gapCount"></span></h2>
+      <div style="max-height:260px;overflow:auto"><table id="gaps"></table></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Raw rows (1h, newest first)</h2>
+    <table id="rows"></table>
+    <div class="pager">
+      <button class="btn" id="prev">&larr;</button>
+      <span id="pageInfo"></span>
+      <button class="btn" id="next">&rarr;</button>
+    </div>
+  </section>
+</main>
+
+<main id="tab-features" style="display:none">
+  <div id="featEmpty" class="card" style="display:none">
+    Features not built yet. <button class="btn" id="buildBtn0">Build now</button>
+  </div>
+  <div id="featBody">
+    <div class="toolbar">
+      <button class="btn" id="buildBtn">Rebuild</button>
+      <span class="muted" id="buildInfo"></span>
+    </div>
+    <div class="cards" id="blockCards"></div>
+    <section>
+      <h2>Features <span class="muted">· correlation = z-scored feature vs. "goes up" label, trainable samples only (test block is never shown)</span></h2>
+      <table id="featTable"></table>
+    </section>
+    <section id="featSeriesBox" style="display:none">
+      <h2 id="featSeriesTitle">Feature over time</h2>
+      <div class="toolbar"><div class="seg" id="ftf"></div><span class="muted">line = feature (z-score, mean per period) · dotted = share of "up" hours</span></div>
+      <div id="fWrap" style="position:relative;height:260px"><canvas id="fchart"></canvas></div>
+    </section>
+  </div>
+</main>
+
+<main id="tab-training" style="display:none">
+  <section>
+    <h2>New run <span class="muted">· applies to this run only; the project's config.yaml is not changed</span></h2>
+    <div class="form" id="trainForm"></div>
+    <div class="chk" id="groupChecks"></div>
+    <div class="toolbar" style="margin-top:12px">
+      <button class="btn" id="startRun">Start training</button>
+      <span class="muted" id="startInfo"></span>
+      <span style="flex:1"></span><span class="muted" id="sysInfo"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Runs <span class="muted">· tick to overlay validation curves · "Constant" and "Logistic" are the baselines to beat</span></h2>
+    <div style="overflow:auto"><table id="runsTable"></table></div>
+  </section>
+
+  <section id="runDetail" style="display:none">
+    <h2 id="runTitle">Run</h2>
+    <div class="toolbar"><span id="runBadge"></span><span id="runInfo" class="muted"></span><span style="flex:1"></span><button class="btn" id="stopRun">Stop</button></div>
+    <div class="charts">
+      <div><div class="cwrap"><canvas id="lossChart"></canvas></div><div class="legend" id="lossLegend"></div></div>
+      <div><div class="cwrap"><canvas id="accChart"></canvas></div><div class="legend" id="accLegend"></div></div>
+    </div>
+    <div class="two" style="margin-top:12px">
+      <div><h2>Result (validation, best epoch)</h2><table id="resTable"></table></div>
+      <div><h2>Calibration</h2><table id="calTable"></table></div>
+    </div>
+    <pre class="log" id="runLog"></pre>
+  </section>
+</main>
+
+<main id="tab-evolution" style="display:none">
+  <section>
+    <h2>Evolution cycle <span class="muted">· train → measure on validation (2025) → mutate → train again · the 2026 test block is never used by the cycle</span></h2>
+    <div class="toolbar">
+      <label>Generations</label><input id="e_gen" type="number" value="10" style="width:70px">
+      <label>Children per generation</label><input id="e_kids" type="number" value="4" style="width:70px">
+      <label>Min. improvement (log loss)</label><input id="e_margin" type="number" step="any" value="0.0005" style="width:90px">
+      <label>Stop after N generations without progress</label><input id="e_pat" type="number" value="5" style="width:60px">
+      <label>Start from</label><select id="e_start"></select>
+      <button class="btn" id="e_go">Start cycle</button><button class="btn" id="e_stop" style="display:none">Stop</button>
+      <span class="muted" id="e_info"></span>
+    </div>
+    <div class="muted" style="font-size:12px">Each child changes 1–3 settings of the current champion (layers, kernel, dropout, weight decay, learning rate, window, batch, feature groups). A child that looks better is retrained with 2 more seeds and becomes champion only if the 3-seed average still wins by the minimum improvement — validation has ~6k samples, so smaller differences are noise.</div>
+  </section>
+  <section>
+    <div class="toolbar"><h2 style="margin:0">Cycle</h2><select id="e_pick"></select><span id="e_badge"></span><span class="muted" id="e_phase"></span></div>
+    <div id="e_body" style="display:none">
+      <div class="cards" id="e_cards"></div>
+      <div class="cwrap" style="height:280px"><canvas id="e_chart"></canvas></div>
+      <div class="legend"><span><i style="background:#2ebd85"></i>new champion</span><span><i style="background:#8590a6"></i>child (1 seed)</span><span><i style="background:#5b9dff"></i>champion score (3-seed mean)</span><span><i style="background:#f0b43c"></i>logistic baseline</span><span>lower = better</span></div>
+    </div>
+  </section>
+  <section id="e_champ" style="display:none">
+    <h2>Champion</h2>
+    <pre class="log" id="e_cfg" style="max-height:140px"></pre>
+    <div class="toolbar" style="margin-top:10px"><button class="btn" id="e_test">Evaluate champion on the test block (2026) — once</button><span class="muted" id="e_testinfo">Do this at the end: the number is only trustworthy if the cycle never saw 2026.</span></div>
+    <table id="e_testtab"></table>
+  </section>
+  <section><h2>Children</h2><div style="overflow:auto;max-height:420px"><table id="e_table"></table></div></section>
+</main>
+
+<main id="tab-predictions" style="display:none">
+  <section>
+    <h2>Out-of-sample probabilities <span class="muted">· P(price up over the horizon) for every hour · each hour predicted by a model that never saw it · output for the next network</span></h2>
+    <div class="toolbar">
+      <label>First prediction quarter</label><input id="p_first" type="date" value="2021-01-01">
+      <button class="btn" id="p_go">Export predictions</button>
+      <a class="btn" id="p_csv" style="text-decoration:none;display:none">Download CSV</a>
+      <span class="muted" id="p_info"></span>
+    </div>
+    <div class="muted" style="font-size:12px">Walk-forward: the probabilities of each quarter come from a logistic model fitted only on earlier data. <b>raw</b> = model output, <b>calibrated</b> = recalibrated using only earlier out-of-sample quarters. Covers up to the end of 2025; the 2026 test block is not included.</div>
+  </section>
+  <div id="p_out" style="display:none">
+    <div class="cards" id="p_cards"></div>
+    <div class="two">
+      <section><h2>Quality <span class="muted">· every labelled hour</span></h2><table id="p_table"></table></section>
+      <section><h2>Reliability <span class="muted">· when it says X%, how often does the price go up?</span></h2>
+        <div class="cwrap" style="height:280px"><canvas id="p_rel"></canvas></div>
+        <div class="legend"><span><i style="background:#8590a6"></i>raw</span><span><i style="background:#5b9dff"></i>calibrated</span><span><i style="background:#262c39"></i>perfect = diagonal</span></div></section>
+    </div>
+    <section><h2>By year <span class="muted">· slope 1.00 = perfectly calibrated · below 1 = over-confident</span></h2><table id="p_years"></table></section>
+    <section><h2>Latest predictions</h2><table id="p_latest"></table></section>
+  </div>
+</main>
+
+<main id="tab-evaluation" style="display:none">
+  <section>
+    <h2>Backtest <span class="muted">· validation block (2025) only · a position is held during the next hour · costs are charged per side on every position change</span></h2>
+    <div class="toolbar">
+      <label>Run</label><select id="b_run"></select>
+      <label>Fee (bps/side)</label><input id="b_fee" type="number" step="any" value="10" style="width:80px">
+      <label>Slippage (bps)</label><input id="b_slip" type="number" step="any" value="0" style="width:80px">
+      <label><input type="checkbox" id="b_long"> long only</label>
+      <button class="btn" id="b_go">Run backtest</button><span class="muted" id="b_info"></span>
+    </div>
+    <div class="muted" style="font-size:12px;margin-bottom:8px">1 bp = 0.01%. Reference fees per side: Binance spot 10 bps (7.5 with BNB), futures taker ~4–5 bps, maker ~2 bps.</div>
+    <div id="b_out" style="display:none">
+      <div style="overflow:auto"><table id="b_table"></table></div>
+      <div class="two" style="margin-top:12px">
+        <div><h2>Net return by fee level</h2><table id="b_sweep"></table></div>
+        <div>
+          <div class="toolbar"><h2 style="margin:0">Equity (log scale)</h2><label>threshold</label><select id="b_thr"></select></div>
+          <div class="cwrap"><canvas id="b_chart"></canvas></div><div class="legend" id="b_legend"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Walk-forward <span class="muted">· logistic model re-fitted over time · never uses 2026 · tells whether the signal is stable and whether retraining helps</span></h2>
+    <div class="toolbar">
+      <label>First test</label><input id="w_first" type="date" value="2022-01-01">
+      <label>Rolling years</label><input id="w_roll" type="number" value="2" style="width:70px">
+      <label>Threshold</label><input id="w_thr" type="number" step="0.01" value="0.5" style="width:70px">
+      <label>Fee (bps)</label><input id="w_fee" type="number" step="any" value="10" style="width:70px">
+      <label><input type="checkbox" id="w_long"> long only</label>
+      <button class="btn" id="w_go">Run walk-forward</button><span class="muted" id="w_info"></span>
+    </div>
+    <div id="w_out" style="display:none">
+      <table id="w_summary"></table>
+      <div class="charts" style="margin-top:12px">
+        <div><h2>AUC per quarter</h2><div class="cwrap"><canvas id="w_auc"></canvas></div><div class="legend" id="w_aucL"></div></div>
+        <div><h2>Net equity (log scale)</h2><div class="cwrap"><canvas id="w_eq"></canvas></div><div class="legend" id="w_eqL"></div></div>
+      </div>
+      <h2 style="margin-top:12px">Quarters</h2>
+      <div style="overflow:auto"><table id="w_folds"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmt = (n, d = 2) => n == null ? '–' : Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const day = s => s.slice(0, 10);
+const state = { project: null, summary: null, tf: '1w', data: null, view: [0, 0], page: 0, size: 25, range: {} };
+const api = async p => { const r = await fetch(p); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+
+async function init() {
+  const projects = await api('/api/projects');
+  $('#project').innerHTML = projects.map(p => `<option value="${p.name}">${p.name}</option>`).join('');
+  $('#project').onchange = loadProject;
+  $('#tf').innerHTML = ['1h', '4h', '1d', '1w'].map(t => `<button class="btn" data-tf="${t}">${t}</button>`).join('');
+  $('#tf').onclick = e => { if (e.target.dataset.tf) { state.tf = e.target.dataset.tf; loadChart(); } };
+  $('#apply').onclick = () => { state.range = { start: $('#from').value, end: $('#to').value }; state.page = 0; loadChart(); loadRows(); };
+  $('#reset').onclick = () => { $('#from').value = $('#to').value = ''; $('#apply').click(); };
+  $('#prev').onclick = () => { if (state.page > 0) { state.page--; loadRows(); } };
+  $('#next').onclick = () => { state.page++; loadRows(); };
+  window.onresize = draw;
+  await loadProject();
+}
+
+async function loadProject() {
+  state.project = $('#project').value;
+  state.range = {}; state.page = 0;
+  $('#from').value = $('#to').value = '';
+  const s = state.summary = await api(`/api/projects/${state.project}/data/summary`);
+  if (s.config.interval === '1h') state.tf = state.tf || '1d';
+  const gapMissing = s.gaps.reduce((a, g) => a + g.missing, 0);
+  const cards = [
+    ['Symbol', `${s.config.symbol} · ${s.config.interval}`],
+    ['Candles', fmt(s.rows, 0)],
+    ['First', day(s.first || '–')], ['Last', (s.last || '–').replace('T', ' ').slice(0, 16)],
+    ['Gaps', `${s.gaps.length} (${gapMissing} candles)`, s.gaps.length ? 'warn' : 'ok'],
+    ['Duplicates', s.duplicates, s.duplicates ? 'warn' : 'ok'],
+    ['NaN cells', s.nan_cells, s.nan_cells ? 'warn' : 'ok'],
+    ['Updated', (s.updated_at || '–').replace('T', ' ').slice(0, 16)],
+  ];
+  $('#cards').innerHTML = cards.map(([k, v, c]) => `<div class="card"><div class="k">${k}</div><div class="v ${c || ''}">${v}</div></div>`).join('');
+  $('#years').innerHTML = '<tr><th>Year</th><th>Candles</th><th>Low</th><th>High</th><th>Volume</th></tr>' +
+    s.years.map(y => `<tr><td>${y.year}</td><td>${fmt(y.rows, 0)}</td><td>${fmt(y.low)}</td><td>${fmt(y.high)}</td><td>${fmt(y.volume, 0)}</td></tr>`).join('');
+  $('#gapCount').textContent = `· ${s.gaps.length}`;
+  $('#gaps').innerHTML = s.gaps.length
+    ? '<tr><th>After</th><th>Missing</th></tr>' + s.gaps.map(g => `<tr class="click" data-d="${day(g.after)}"><td>${g.after.replace('T', ' ').slice(0, 16)}</td><td>${g.missing}</td></tr>`).join('')
+    : '<tr><td class="muted">No gaps</td></tr>';
+  $('#gaps').onclick = e => {
+    const tr = e.target.closest('tr[data-d]'); if (!tr) return;
+    const d = new Date(tr.dataset.d + 'T00:00:00Z');
+    const f = n => new Date(d.getTime() + n * 864e5).toISOString().slice(0, 10);
+    $('#from').value = f(-3); $('#to').value = f(3); state.tf = '1h'; $('#apply').click();
+  };
+  await Promise.all([loadChart(), loadRows()]);
+}
+
+const qs = () => { const p = new URLSearchParams(); if (state.range.start) p.set('start', state.range.start); if (state.range.end) p.set('end', state.range.end); return p; };
+
+async function loadChart() {
+  document.querySelectorAll('#tf button').forEach(b => b.classList.toggle('on', b.dataset.tf === state.tf));
+  const p = qs(); p.set('tf', state.tf);
+  const d = state.data = await api(`/api/projects/${state.project}/data/candles?${p}`);
+  state.view = [0, d.t.length];
+  $('#chartInfo').textContent = `${fmt(d.t.length, 0)} of ${fmt(d.total, 0)} ${d.tf} candles` + (d.truncated ? ' (showing the latest 2000 — narrow the dates)' : '');
+  draw();
+}
+
+async function loadRows() {
+  const p = qs(); p.set('page', state.page); p.set('size', state.size);
+  const d = await api(`/api/projects/${state.project}/data/rows?${p}`);
+  $('#rows').innerHTML = '<tr><th>Open time (UTC)</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th><th>Trades</th><th>Taker buy</th></tr>' +
+    d.rows.map(r => `<tr><td>${r.t.replace('T', ' ').slice(0, 16)}</td><td>${fmt(r.o)}</td><td>${fmt(r.h)}</td><td>${fmt(r.l)}</td>
+      <td style="color:var(${r.c >= r.o ? '--up' : '--down'})">${fmt(r.c)}</td><td>${fmt(r.v, 2)}</td><td>${fmt(r.trades, 0)}</td><td>${r.taker_buy_ratio == null ? '–' : (r.taker_buy_ratio * 100).toFixed(1) + '%'}</td></tr>`).join('');
+  const pages = Math.max(1, Math.ceil(d.total / d.size));
+  $('#pageInfo').textContent = `page ${d.page + 1} / ${fmt(pages, 0)} · ${fmt(d.total, 0)} rows`;
+  $('#prev').disabled = d.page === 0; $('#next').disabled = d.page + 1 >= pages;
+}
+
+/* ---------- chart ---------- */
+const cv = $('#chart'), ctx = cv.getContext('2d');
+let geo = null, hover = null;
+
+function splitColor(t) {
+  const sp = state.summary && state.summary.split; if (!sp) return null;
+  const d = t.slice(0, 10);
+  for (const [k, c] of [['train', '--train'], ['validation', '--val'], ['test', '--test']]) {
+    const [a, b] = sp[k] || []; if (a && d >= String(a) && (!b || d <= String(b))) return getComputedStyle(document.documentElement).getPropertyValue(c);
+  }
+  return null;
+}
+
+function draw() {
+  const d = state.data; if (!d) return;
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const [i0, i1] = state.view, n = i1 - i0; if (n <= 0) return;
+  const L = 8, R = 62, T = 8, B = 22, volH = 70, gap = 8;
+  const pw = W - L - R, ph = H - T - B - volH - gap, vy0 = T + ph + gap;
+  let lo = Infinity, hi = -Infinity, vmax = 0;
+  for (let i = i0; i < i1; i++) { lo = Math.min(lo, d.l[i]); hi = Math.max(hi, d.h[i]); vmax = Math.max(vmax, d.v[i]); }
+  const pad = (hi - lo) * .05 || 1; lo = Math.max(0, lo - pad); hi += pad;
+  const x = i => L + (i - i0 + .5) * pw / n, y = p => T + (hi - p) / (hi - lo) * ph;
+  geo = { L, R, T, pw, i0, n, W, H };
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v);
+  // split background bands
+  const cw = pw / n;
+  let runStart = i0, runColor = splitColor(d.t[i0]);
+  for (let i = i0 + 1; i <= i1; i++) {
+    const c = i < i1 ? splitColor(d.t[i]) : null;
+    if (c !== runColor || i === i1) {
+      if (runColor) { ctx.fillStyle = runColor; ctx.fillRect(L + (runStart - i0) * cw, T, (i - runStart) * cw, ph + gap + volH); }
+      runStart = i; runColor = c;
+    }
+  }
+  // grid + price axis
+  ctx.font = '11px system-ui'; ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.textAlign = 'left';
+  for (let k = 0; k <= 5; k++) {
+    const p = lo + (hi - lo) * k / 5, yy = Math.round(y(p)) + .5;
+    ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(L + pw, yy); ctx.stroke(); ctx.fillText(fmt(p, 0), L + pw + 6, yy + 4);
+  }
+  // time axis
+  const ticks = Math.max(2, Math.floor(pw / 110));
+  for (let k = 0; k < ticks; k++) {
+    const i = Math.min(i1 - 1, i0 + Math.floor(k * n / ticks)), s = d.t[i];
+    ctx.textAlign = k === 0 ? 'left' : 'center';
+    ctx.fillText(state.tf === '1h' || state.tf === '4h' ? s.slice(5, 16).replace('T', ' ') : s.slice(0, 10), x(i), H - 6);
+  }
+  // candles
+  const bw = Math.max(1, Math.min(14, cw * .7)), up = css('--up'), dn = css('--down');
+  for (let i = i0; i < i1; i++) {
+    const c = d.c[i] >= d.o[i] ? up : dn, xx = x(i);
+    ctx.strokeStyle = ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(Math.round(xx) + .5, y(d.h[i])); ctx.lineTo(Math.round(xx) + .5, y(d.l[i])); ctx.stroke();
+    const yo = y(d.o[i]), yc = y(d.c[i]);
+    ctx.fillRect(xx - bw / 2, Math.min(yo, yc), bw, Math.max(1, Math.abs(yc - yo)));
+    ctx.globalAlpha = .45; ctx.fillRect(xx - bw / 2, vy0 + volH - d.v[i] / vmax * volH, bw, d.v[i] / vmax * volH); ctx.globalAlpha = 1;
+  }
+  // crosshair
+  if (hover != null && hover >= i0 && hover < i1) {
+    const xx = x(hover); ctx.strokeStyle = css('--muted'); ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(Math.round(xx) + .5, T); ctx.lineTo(Math.round(xx) + .5, vy0 + volH); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+const tip = $('#tip');
+function idxAt(ev) {
+  if (!geo) return null; const r = cv.getBoundingClientRect();
+  const i = geo.i0 + Math.floor((ev.clientX - r.left - geo.L) / geo.pw * geo.n);
+  return i >= geo.i0 && i < geo.i0 + geo.n ? i : null;
+}
+let drag = null;
+cv.onmousemove = ev => {
+  const d = state.data; if (!d) return;
+  if (drag) {
+    const dx = Math.round((drag.x - ev.clientX) / (geo.pw / geo.n)), n = drag.v[1] - drag.v[0];
+    const a = Math.max(0, Math.min(d.t.length - n, drag.v[0] + dx)); state.view = [a, a + n]; draw(); return;
+  }
+  const i = hover = idxAt(ev); draw();
+  if (i == null) { tip.style.display = 'none'; return; }
+  tip.innerHTML = `<b>${d.t[i].replace('T', ' ').slice(0, 16)}</b><br>O ${fmt(d.o[i])} &nbsp; H ${fmt(d.h[i])}<br>L ${fmt(d.l[i])} &nbsp; C ${fmt(d.c[i])}<br>Vol ${fmt(d.v[i], 1)}`;
+  tip.style.display = 'block';
+  const r = cv.getBoundingClientRect(), left = ev.clientX - r.left + 14;
+  tip.style.left = (left + 160 > r.width ? left - 190 : left) + 'px'; tip.style.top = Math.max(0, ev.clientY - r.top - 20) + 'px';
+};
+cv.onmouseleave = () => { hover = null; tip.style.display = 'none'; drag = null; draw(); };
+cv.onmousedown = ev => { drag = { x: ev.clientX, v: [...state.view] }; };
+window.onmouseup = () => { drag = null; };
+cv.ondblclick = () => { if (state.data) { state.view = [0, state.data.t.length]; draw(); } };
+cv.onwheel = ev => {
+  ev.preventDefault(); const d = state.data; if (!d) return;
+  const [a, b] = state.view, n = b - a, i = idxAt(ev) ?? a + n / 2, f = ev.deltaY < 0 ? .8 : 1.25;
+  const nn = Math.max(20, Math.min(d.t.length, Math.round(n * f))), frac = (i - a) / n;
+  let na = Math.round(i - frac * nn); na = Math.max(0, Math.min(d.t.length - nn, na)); state.view = [na, na + nn]; draw();
+};
+
+/* ---------- tabs ---------- */
+document.querySelector('nav').onclick = e => {
+  const t = e.target.dataset.tab; if (!t) return;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  ['data', 'features', 'training', 'evolution', 'predictions', 'evaluation'].forEach(k => $('#tab-' + k).style.display = k === t ? '' : 'none');
+  state.tab = t; history.replaceState(null, '', '#' + t);
+  if (t === 'features') loadFeatures(); else if (t === 'training') loadTraining(); else if (t === 'evolution') loadEvolution(); else if (t === 'predictions') loadPredictions(); else if (t === 'evaluation') loadEvaluation(); else draw();
+};
+
+/* ---------- features tab ---------- */
+const fstate = { sel: null, tf: '1w', sum: null };
+const GROUP_COLORS = { returns: '#5b9dff', flow: '#2ebd85', volatility: '#e5534b', volume: '#f0b43c', trend: '#be6ef0', momentum: '#4fd1c5', candle: '#ff8f5b', calendar: '#8590a6', structure: '#d4d96a' };
+
+async function loadFeatures() {
+  const s = fstate.sum = await api(`/api/projects/${state.project}/features/summary`);
+  $('#featEmpty').style.display = s.built ? 'none' : ''; $('#featBody').style.display = s.built ? '' : 'none';
+  if (!s.built) return;
+  $('#buildInfo').textContent = `built ${s.built_at.replace('T', ' ').slice(0, 16)} UTC · ${s.n_features} features · window ${s.window}h · purge ${s.purge_hours}h · dead zone ${(s.dead_zone * 100).toFixed(2)}%`;
+  const names = { train: 'Train', validation: 'Validation', test: 'Test' };
+  $('#blockCards').innerHTML = Object.entries(s.blocks).map(([k, b]) => `
+    <div class="card"><div class="k">${names[k]} · ${b.first ? day(b.first) : '–'} → ${b.last ? day(b.last) : '–'}</div>
+    <div class="v">${fmt(b.trainable, 0)} <span class="muted" style="font-size:12px;font-weight:400">trainable</span></div>
+    <div class="k" style="margin-top:6px">usable ${fmt(b.usable, 0)} · dead zone ${fmt(b.dead_zone, 0)} · dropped (gaps/warmup) ${fmt(b.dropped_gaps, 0)}<br>
+    up rate ${b.up_rate == null ? '–' : (b.up_rate * 100).toFixed(1) + '%'}</div></div>`).join('');
+  const rows = Object.entries(s.features);
+  $('#featTable').innerHTML = '<tr><th>Feature</th><th>Group</th><th>Distribution (train, z-score)</th><th>Raw mean</th><th>Raw std</th><th>Corr train</th><th>Corr val</th></tr>' +
+    rows.map(([n, f]) => `<tr class="click ${n === fstate.sel ? 'sel' : ''}" data-f="${n}">
+      <td>${n}</td><td><span style="color:${GROUP_COLORS[f.group] || '#999'}">●</span> ${f.group}</td>
+      <td style="text-align:right"><canvas class="hist" width="100" height="22" data-h='${JSON.stringify(f.hist)}' data-c="${GROUP_COLORS[f.group] || '#999'}"></canvas></td>
+      <td>${fmt(f.raw_mean, 4)}</td><td>${fmt(f.raw_std, 4)}</td>
+      <td style="color:${corrColor(f.corr_train)}">${f.corr_train == null ? '–' : f.corr_train.toFixed(3)}</td>
+      <td style="color:${corrColor(f.corr_validation)}">${f.corr_validation == null ? '–' : f.corr_validation.toFixed(3)}</td></tr>`).join('');
+  document.querySelectorAll('canvas.hist').forEach(c => {
+    const h = JSON.parse(c.dataset.h), g = c.getContext('2d'), mx = Math.max(...h) || 1, w = c.width / h.length;
+    g.fillStyle = c.dataset.c; h.forEach((v, i) => g.fillRect(i * w, c.height - v / mx * c.height, w - 1, v / mx * c.height));
+  });
+  if (fstate.sel) loadFSeries();
+}
+const corrColor = c => c == null ? 'var(--muted)' : Math.abs(c) > .03 ? 'var(--accent)' : 'var(--muted)';
+
+$('#featTable').onclick = e => {
+  const tr = e.target.closest('tr[data-f]'); if (!tr) return;
+  fstate.sel = tr.dataset.f;
+  document.querySelectorAll('#featTable tr').forEach(r => r.classList.toggle('sel', r === tr));
+  loadFSeries();
+};
+$('#ftf').innerHTML = ['1d', '1w'].map(t => `<button class="btn" data-tf="${t}">${t}</button>`).join('');
+$('#ftf').onclick = e => { if (e.target.dataset.tf) { fstate.tf = e.target.dataset.tf; loadFSeries(); } };
+const doBuild = async b => { b.disabled = true; b.textContent = 'Building…'; try { await api(`/api/projects/${state.project}/features/build`, { method: 'POST' }); } catch (e) { alert(e.message); } b.disabled = false; b.textContent = 'Rebuild'; loadFeatures(); };
+async function postBuild(btn) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = 'Building…';
+  const r = await fetch(`/api/projects/${state.project}/features/build`, { method: 'POST' });
+  if (!r.ok) alert((await r.json()).detail || 'build failed');
+  btn.disabled = false; btn.textContent = old; loadFeatures();
+}
+$('#buildBtn').onclick = e => postBuild(e.target); $('#buildBtn0').onclick = e => postBuild(e.target);
+
+let fdata = null;
+async function loadFSeries() {
+  document.querySelectorAll('#ftf button').forEach(b => b.classList.toggle('on', b.dataset.tf === fstate.tf));
+  fdata = await api(`/api/projects/${state.project}/features/series?feature=${fstate.sel}&tf=${fstate.tf}`);
+  $('#featSeriesBox').style.display = ''; $('#featSeriesTitle').textContent = `${fstate.sel} over time`;
+  drawF();
+}
+function drawF() {
+  if (!fdata) return;
+  const c = $('#fchart'), g = c.getContext('2d'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v);
+  const L = 40, R = 40, T = 8, B = 20, pw = W - L - R, ph = H - T - B, n = fdata.v.length; if (n < 2) return;
+  const lo = Math.min(...fdata.v), hi = Math.max(...fdata.v), pad = (hi - lo) * .08 || 1;
+  const x = i => L + i / (n - 1) * pw, y = v => T + (hi + pad - v) / (hi - lo + 2 * pad) * ph;
+  // split bands
+  const sp = fstate.sum.split || {};
+  [['train', '--train'], ['validation', '--val'], ['test', '--test']].forEach(([k, col]) => {
+    const [a, b] = sp[k] || []; if (!a) return;
+    let i0 = fdata.t.findIndex(t => t.slice(0, 10) >= String(a)); if (i0 < 0) return;
+    let i1 = b ? fdata.t.findIndex(t => t.slice(0, 10) > String(b)) : n; if (i1 < 0) i1 = n;
+    g.fillStyle = css(col); g.fillRect(x(i0), T, x(Math.min(i1, n - 1)) - x(i0), ph);
+  });
+  g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line'); g.textAlign = 'right';
+  for (let k = 0; k <= 4; k++) { const v = lo - pad + (hi - lo + 2 * pad) * k / 4, yy = Math.round(y(v)) + .5; g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke(); g.fillText(v.toFixed(2), L - 4, yy + 4); }
+  g.textAlign = 'center'; for (let k = 0; k < 6; k++) { const i = Math.floor(k * (n - 1) / 5); g.fillText(fdata.t[i].slice(0, 7), x(i), H - 5); }
+  g.strokeStyle = css('--accent'); g.lineWidth = 1.5; g.beginPath(); fdata.v.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke();
+  // up-rate on right axis (0.3 .. 0.7)
+  const yu = u => T + (0.7 - u) / 0.4 * ph; g.setLineDash([2, 3]); g.strokeStyle = css('--muted'); g.lineWidth = 1; g.beginPath();
+  let started = false; fdata.up.forEach((u, i) => { if (u == null) return; const yy = yu(Math.max(.3, Math.min(.7, u))); started ? g.lineTo(x(i), yy) : g.moveTo(x(i), yy); started = true; }); g.stroke(); g.setLineDash([]);
+  g.textAlign = 'left'; ['70%', '50%', '30%'].forEach((t, k) => g.fillText(t, L + pw + 4, T + k * ph / 2 + 4));
+}
+const _resize = window.onresize; window.onresize = () => { _resize && _resize(); drawF(); };
+
+/* ---------- training tab ---------- */
+const T = { runs: [], baseline: null, sel: null, checked: new Set(), cfg: null, formBuilt: false, detail: null, overlays: {} };
+const RUN_COLORS = ['#5b9dff', '#f0b43c', '#be6ef0', '#4fd1c5', '#ff8f5b', '#d4d96a'];
+
+async function loadTraining() {
+  const [sys, cfg] = await Promise.all([api('/api/system'), api(`/api/projects/${state.project}/config`)]);
+  $('#sysInfo').textContent = `torch ${sys.torch} · ${sys.cuda ? 'GPU available' : 'CPU only'} · ${sys.cpus} cores`;
+  T.cfg = cfg;
+  if (!T.formBuilt) buildForm(cfg);
+  await refreshRuns();
+}
+
+function buildForm(cfg) {
+  const c = cfg.config, m = c.model, t = c.train || {}, f = (id, label, val, type = 'text') => `<label>${label}<input id="${id}" type="${type}" value="${val}"></label>`;
+  $('#trainForm').innerHTML =
+    `<label>Model<select id="f_type"><option>cnn1d</option></select></label>` +
+    f('f_channels', 'Channels (comma)', (m.channels || [32, 64]).join(',')) + f('f_kernel', 'Kernel', m.kernel || 3, 'number') +
+    f('f_dropout', 'Dropout', m.dropout ?? 0.3, 'number') + f('f_window', `Window (h, max ${cfg.built ? cfg.built.window : '–'})`, m.window, 'number') +
+    f('f_epochs', 'Max epochs', t.epochs || 60, 'number') + f('f_batch', 'Batch size', t.batch_size || 256, 'number') +
+    f('f_lr', 'Learning rate', t.lr || 0.001, 'number') + f('f_wd', 'Weight decay', t.weight_decay ?? 0.01, 'number') +
+    f('f_patience', 'Patience', t.patience || 8, 'number') + f('f_seed', 'Seed', t.seed ?? 42, 'number') +
+    `<label>Device<select id="f_device">${['auto', 'cpu', 'cuda'].map(d => `<option ${d === (c.device || 'auto') ? 'selected' : ''}>${d}</option>`).join('')}</select></label>`;
+  const groups = cfg.built ? cfg.built.groups : [];
+  $('#groupChecks').innerHTML = groups.length ? '<span class="muted">Feature groups:</span>' + groups.map(g =>
+    `<label><input type="checkbox" class="grp" value="${g}" ${c.features.groups.includes(g) ? 'checked' : ''}> <span style="color:${GROUP_COLORS[g] || '#999'}">●</span> ${g}</label>`).join('')
+    : '<span class="muted">Build the features first (Features tab).</span>';
+  document.querySelectorAll('#trainForm input').forEach(i => i.step = 'any');
+  T.formBuilt = true;
+}
+
+$('#startRun').onclick = async () => {
+  const num = id => Number($('#' + id).value), groups = [...document.querySelectorAll('.grp:checked')].map(i => i.value);
+  if (!groups.length) { $('#startInfo').textContent = 'select at least one feature group'; return; }
+  const body = {
+    device: $('#f_device').value,
+    model: { type: $('#f_type').value, channels: $('#f_channels').value.split(',').map(Number).filter(Boolean), kernel: num('f_kernel'), dropout: num('f_dropout'), window: num('f_window') },
+    train: { epochs: num('f_epochs'), batch_size: num('f_batch'), lr: num('f_lr'), weight_decay: num('f_wd'), patience: num('f_patience'), seed: num('f_seed') },
+    features: { groups },
+  };
+  const r = await fetch(`/api/projects/${state.project}/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  $('#startInfo').textContent = r.ok ? `started ${j.id}` : (j.detail || 'failed');
+  if (r.ok) { T.sel = j.id; await refreshRuns(); }
+};
+$('#stopRun').onclick = async () => { if (T.sel) { await fetch(`/api/projects/${state.project}/runs/${T.sel}/stop`, { method: 'POST' }); $('#runInfo').textContent = 'stopping after the current epoch…'; } };
+
+const pct = x => x == null ? '–' : (x * 100).toFixed(1) + '%';
+const dur = s => s == null ? '–' : s < 90 ? Math.round(s) + 's' : Math.floor(s / 60) + 'm' + String(Math.round(s % 60)).padStart(2, '0') + 's';
+
+async function refreshRuns() {
+  const d = await api(`/api/projects/${state.project}/runs`);
+  T.runs = d.runs; T.baseline = d.baseline;
+  if (!T.sel && d.runs.length) T.sel = d.runs[0].id;
+  const b = d.baseline, bl = (name, label) => b && b[name] ? `<tr><td></td><td>${label}</td><td colspan="4" class="muted" style="text-align:left">baseline</td><td>${b[name].val_loss.toFixed(4)}</td><td>${b[name].val_auc.toFixed(3)}</td><td>${pct(b[name].val_acc)}</td><td></td></tr>` : '';
+  $('#runsTable').innerHTML = '<tr><th></th><th>Run</th><th>State</th><th>Epoch</th><th>Features</th><th>Window</th><th>Val loss</th><th>AUC</th><th>Acc</th><th>Acc ≥55% (n)</th></tr>' +
+    bl('constant', 'Constant') + bl('logreg_last1', 'Logistic (last candle)') +
+    d.runs.map(r => `<tr class="click ${r.id === T.sel ? 'sel' : ''}" data-r="${r.id}">
+      <td><input type="checkbox" class="cmp" data-r="${r.id}" ${T.checked.has(r.id) ? 'checked' : ''}></td><td>${r.id.replace(/^\d{4}(\d\d)(\d\d)_(\d\d)(\d\d).*?_/, '$1-$2 $3:$4 ')}</td>
+      <td><span class="badge ${r.state}">${r.state}</span></td><td>${r.epoch ?? '–'}${r.best_epoch ? ` (best ${r.best_epoch})` : ''}</td>
+      <td>${r.groups ? r.groups.length + ' groups' : '–'}</td><td>${r.model.window ?? '–'}h</td>
+      <td>${r.val_loss == null ? '–' : r.val_loss.toFixed(4)}</td><td>${r.val_auc == null ? '–' : r.val_auc.toFixed(3)}</td><td>${pct(r.val_acc)}</td>
+      <td>${r.acc_55 == null ? '–' : pct(r.acc_55) + ' (' + r.n_55 + ')'}</td></tr>`).join('');
+  if (T.sel) await loadRun();
+}
+$('#runsTable').onclick = async e => {
+  if (e.target.classList.contains('cmp')) { const id = e.target.dataset.r; e.target.checked ? T.checked.add(id) : T.checked.delete(id); await loadOverlays(); drawRun(); return; }
+  const tr = e.target.closest('tr[data-r]'); if (!tr) return;
+  T.sel = tr.dataset.r; document.querySelectorAll('#runsTable tr').forEach(r => r.classList.toggle('sel', r === tr)); await loadRun();
+};
+
+async function loadOverlays() {
+  for (const id of T.checked) if (!T.overlays[id] || ['running', 'starting'].includes(T.overlays[id].state)) T.overlays[id] = await api(`/api/projects/${state.project}/runs/${id}`);
+}
+async function loadRun() {
+  if (!T.sel) return;
+  const d = T.detail = await api(`/api/projects/${state.project}/runs/${T.sel}`);
+  await loadOverlays();
+  $('#runDetail').style.display = '';
+  $('#runTitle').textContent = d.id;
+  $('#runBadge').innerHTML = `<span class="badge ${d.state}">${d.state}</span>`;
+  const live = ['running', 'starting'].includes(d.state);
+  $('#stopRun').style.display = live ? '' : 'none';
+  const last = d.metrics[d.metrics.length - 1];
+  $('#runInfo').textContent = `${d.device || ''} · epoch ${d.epoch ?? 0}/${d.epochs ?? '–'} · ${d.n_params ? fmt(d.n_params, 0) + ' params · ' : ''}elapsed ${dur(last && last.elapsed)}` +
+    (d.best_epoch ? ` · best epoch ${d.best_epoch} (val loss ${d.status.best_val_loss.toFixed(4)})` : '') + (d.status.error ? ` · ERROR: ${d.status.error}` : '');
+  const r = d.result && d.result.validation;
+  $('#resTable').innerHTML = r ? `<tr><th>Confidence</th><th>Coverage</th><th>Samples</th><th>Accuracy</th><th>95% CI</th></tr>` +
+    r.by_threshold.map(t => `<tr><td>${t.threshold === .5 ? 'all (p ≥ 0.5)' : 'p ≥ ' + t.threshold + ' or ≤ ' + (1 - t.threshold).toFixed(2)}</td><td>${pct(t.coverage)}</td><td>${fmt(t.n, 0)}</td><td>${pct(t.accuracy)}</td><td>${pct(t.ci_low)} – ${pct(t.ci_high)}</td></tr>`).join('') +
+    `<tr><td colspan="5" class="muted" style="text-align:left">log loss ${r.log_loss.toFixed(4)} (constant ${r.log_loss_const.toFixed(4)}) · Brier ${r.brier.toFixed(4)} · AUC ${r.auc.toFixed(3)} · n=${fmt(r.n, 0)}</td></tr>` : '<tr><td class="muted">no result yet</td></tr>';
+  $('#calTable').innerHTML = r ? '<tr><th>Predicted P(up)</th><th>Samples</th><th>Mean predicted</th><th>Actual up rate</th></tr>' +
+    r.calibration.map(c => `<tr><td>${c.bin.toFixed(1)} – ${(c.bin + .1).toFixed(1)}</td><td>${c.n}</td><td>${pct(c.mean_p)}</td><td>${pct(c.up_rate)}</td></tr>`).join('') : '';
+  $('#runLog').textContent = d.log; $('#runLog').scrollTop = 1e9;
+  drawRun();
+}
+
+function lineChart(canvas, series, opts = {}) {
+  const tfm = opts.log ? (v => Math.log(Math.max(v, 1e-4))) : (v => v);   // log scale floors at -99.99%
+  series = series.map(s => ({ ...s, ys: s.ys.map(v => v == null ? v : tfm(v)) })); opts = { ...opts, refs: (opts.refs || []).map(r => ({ ...r, y: tfm(r.y) })) };
+  const g = canvas.getContext('2d'), dpr = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v), L = 48, R = 10, T = 8, B = 20, pw = W - L - R, ph = H - T - B;
+  const all = series.flatMap(s => s.ys).concat((opts.refs || []).map(r => r.y)).filter(v => v != null);
+  const maxX = Math.max(2, ...series.map(s => s.ys.length));
+  if (!all.length) { g.fillStyle = css('--muted'); g.fillText('no data yet', L, T + 20); return; }
+  let lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .1 || .001; lo -= pad; hi += pad;
+  const x = i => L + (i / (maxX - 1)) * pw, y = v => T + (hi - v) / (hi - lo) * ph;
+  g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line'); g.textAlign = 'right';
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, yy = Math.round(y(v)) + .5; g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke(); g.fillText((opts.log ? Math.exp(v) : v).toFixed(opts.dec || 4), L - 4, yy + 4); }
+  const nt = Math.min(maxX, 6); for (let k = 0; k < nt; k++) { const i = Math.round(k * (maxX - 1) / Math.max(1, nt - 1)); g.textAlign = k === 0 ? 'left' : k === nt - 1 ? 'right' : 'center'; g.fillText(opts.xl ? opts.xl[i] : i + 1, x(i), H - 5); }
+  (opts.refs || []).forEach(r => { g.strokeStyle = r.color; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(L, y(r.y)); g.lineTo(L + pw, y(r.y)); g.stroke(); g.setLineDash([]); });
+  series.forEach(s => { g.strokeStyle = s.color; g.lineWidth = s.w || 1.8; g.setLineDash(s.dash || []); g.beginPath();
+    s.ys.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke(); if (s.ys.length === 1) { g.fillStyle = s.color; g.fillRect(x(0) - 2, y(s.ys[0]) - 2, 4, 4); }
+    if (s.mark != null && s.ys[s.mark] != null) { g.fillStyle = s.color; g.beginPath(); g.arc(x(s.mark), y(s.ys[s.mark]), 4, 0, 7); g.fill(); } });
+  g.setLineDash([]);
+}
+function drawRun() {
+  const d = T.detail; if (!d) return; const m = d.metrics, col = v => getComputedStyle(document.documentElement).getPropertyValue(v);
+  const b = T.baseline, mk = d.best_epoch ? d.best_epoch - 1 : null;
+  const loss = [{ ys: m.map(r => r.train_loss), color: '#8590a6', dash: [3, 3], name: 'train loss' }, { ys: m.map(r => r.val_loss), color: '#5b9dff', name: 'val loss', w: 2.4, mark: mk }];
+  [...T.checked].filter(id => id !== d.id && T.overlays[id]).forEach((id, i) => loss.push({ ys: T.overlays[id].metrics.map(r => r.val_loss), color: RUN_COLORS[(i + 1) % RUN_COLORS.length], name: 'val ' + id.slice(4, 13), w: 1.4 }));
+  const refs = b ? [{ y: b.logreg_last1.val_loss, color: '#2ebd85' }, { y: b.constant.val_loss, color: '#8590a6' }] : [];
+  lineChart($('#lossChart'), loss, { refs });
+  $('#lossLegend').innerHTML = loss.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('') + (b ? '<span><i style="background:#2ebd85"></i>logistic baseline</span><span><i style="background:#8590a6"></i>constant</span>' : '') + '<span>● best epoch</span>';
+  const acc = [{ ys: m.map(r => r.val_acc), color: '#f0b43c', name: 'val accuracy' }, { ys: m.map(r => r.val_auc), color: '#be6ef0', name: 'val AUC' }];
+  lineChart($('#accChart'), acc, { dec: 3, refs: [{ y: 0.5, color: '#8590a6' }, ...(b ? [{ y: b.logreg_last1.val_acc, color: '#2ebd85' }] : [])] });
+  $('#accLegend').innerHTML = acc.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('') + '<span><i style="background:#2ebd85"></i>logistic accuracy</span><span><i style="background:#8590a6"></i>50%</span>';
+}
+setInterval(() => { if (state.tab === 'training' && T.runs.some(r => ['running', 'starting'].includes(r.state)) || (state.tab === 'training' && T.detail && ['running', 'starting'].includes(T.detail.state))) refreshRuns(); }, 2000);
+const _resize2 = window.onresize; window.onresize = () => { _resize2 && _resize2(); drawRun(); };
+
+/* ---------- evolution tab ---------- */
+const EV = { list: [], id: null, st: null, baseline: null };
+async function loadEvolution() {
+  const [runs, list] = await Promise.all([api(`/api/projects/${state.project}/runs`), api(`/api/projects/${state.project}/evolution`)]);
+  EV.baseline = runs.baseline; EV.list = list;
+  const fin = runs.runs.filter(r => r.val_loss != null).sort((a, b) => a.val_loss - b.val_loss);
+  const keep = $('#e_start').value;
+  $('#e_start').innerHTML = '<option value="">best finished run</option>' + fin.map(r => `<option value="${r.id}">${r.id} · ${r.val_loss.toFixed(4)}</option>`).join('');
+  if (keep) $('#e_start').value = keep;
+  $('#e_pick').innerHTML = list.length ? list.map(e => `<option value="${e.id}">${e.id} · ${e.state}${e.champion_score ? ' · ' + e.champion_score.toFixed(4) : ''}</option>`).join('') : '<option value="">no cycles yet</option>';
+  if (!EV.id || !list.some(e => e.id === EV.id)) EV.id = list.length ? list[0].id : null;
+  if (EV.id) $('#e_pick').value = EV.id;
+  await refreshEvolution();
+}
+$('#e_pick').onchange = () => { EV.id = $('#e_pick').value; refreshEvolution(); };
+async function refreshEvolution() {
+  if (!EV.id) { $('#e_body').style.display = 'none'; $('#e_champ').style.display = 'none'; return; }
+  const st = EV.st = await api(`/api/projects/${state.project}/evolution/${EV.id}`);
+  const live = ['running', 'starting'].includes(st.state);
+  $('#e_badge').innerHTML = `<span class="badge ${st.state}">${st.state}</span>`; $('#e_stop').style.display = live ? '' : 'none';
+  let ph = st.phase || ''; if (st.current && st.current.metrics[0]) ph += ` · epoch ${st.current.metrics[0].epoch}, val loss ${st.current.metrics[0].val_loss.toFixed(4)}`;
+  $('#e_phase').textContent = ph;
+  const kids = st.children || [], champs = kids.filter(k => k.accepted).length, base = st.base_score, cur = st.champion ? st.champion.score : null, N = st.params ? st.params.generations : '?';
+  $('#e_body').style.display = base ? '' : 'none'; if (!base) return;
+  $('#e_cards').innerHTML = [['Generation', `${st.generation || 0} / ${N}`], ['Children trained', kids.length], ['New champions', champs],
+    ['Start score', base.toFixed(4)], ['Champion score', `${cur.toFixed(4)} <span style="font-size:12px;color:var(--${cur < base ? 'up' : 'muted'})">${cur < base ? '−' + (base - cur).toFixed(4) : 'no change'}</span>`],
+    ['Logistic baseline', EV.baseline ? EV.baseline.logreg_last1.val_loss.toFixed(4) : '–']].map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  drawEvo(st);
+  $('#e_table').innerHTML = '<tr><th>Gen</th><th>#</th><th>Mutation</th><th>Val loss</th><th>3-seed mean</th><th>AUC</th><th>Acc</th><th>Result</th></tr>' +
+    kids.slice().reverse().map(k => `<tr class="${k.accepted ? 'sel' : ''}"><td>${k.generation}</td><td>${k.index}</td><td style="text-align:left">${k.mutation.join(' · ')}</td><td>${k.loss.toFixed(4)}</td><td>${k.confirmed == null ? '–' : k.confirmed.toFixed(4)}</td><td>${k.auc.toFixed(3)}</td><td>${pct(k.acc)}</td><td>${k.accepted ? '<span style="color:var(--up)">★ champion</span>' : k.confirmed != null ? '<span class="muted">not confirmed</span>' : '<span class="muted">worse</span>'}</td></tr>`).join('');
+  $('#e_champ').style.display = st.champion ? '' : 'none';
+  if (st.champion) { const c = st.champion.cfg; $('#e_cfg').textContent = `run ${st.champion.run} (generation ${st.champion.generation}) · 3-seed val loss ${st.champion.score.toFixed(4)}\nmodel   ${JSON.stringify(c.model)}\ntrain   ${JSON.stringify(c.train)}\nfeatures ${c.features.groups.join(', ')}`; }
+  $('#e_test').disabled = live || !!st.test_result;
+  renderEvoTest(st.test_result);
+}
+function drawEvo(st) {
+  const c = $('#e_chart'), g = c.getContext('2d'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v), kids = st.children || [], base = st.base_score;
+  const L = 52, R = 10, T = 10, B = 24, pw = W - L - R, ph = H - T - B, n = Math.max(kids.length, 1);
+  const bl = EV.baseline ? EV.baseline.logreg_last1.val_loss : null, vals = kids.map(k => k.loss).concat([base], bl ? [bl] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * .1 || .001; lo -= pad; hi += pad;
+  const x = i => L + (n === 1 ? .5 : i / (n - 1)) * pw, y = v => T + (hi - v) / (hi - lo) * ph;
+  g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line'); g.textAlign = 'right';
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, yy = Math.round(y(v)) + .5; g.beginPath(); g.moveTo(L, yy); g.lineTo(L + pw, yy); g.stroke(); g.fillText(v.toFixed(4), L - 4, yy + 4); }
+  g.textAlign = 'center'; g.fillText('children, in training order', L + pw / 2, H - 4);
+  if (bl) { g.strokeStyle = '#f0b43c'; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(L, y(bl)); g.lineTo(L + pw, y(bl)); g.stroke(); g.setLineDash([]); }
+  // champion step line
+  let score = base; g.strokeStyle = '#5b9dff'; g.lineWidth = 2; g.beginPath(); g.moveTo(L, y(score));
+  kids.forEach((k, i) => { g.lineTo(x(i), y(score)); if (k.accepted) { score = k.confirmed; g.lineTo(x(i), y(score)); } }); g.lineTo(L + pw, y(score)); g.stroke(); g.lineWidth = 1;
+  kids.forEach((k, i) => { g.fillStyle = k.accepted ? '#2ebd85' : '#8590a6'; g.beginPath(); g.arc(x(i), y(k.loss), k.accepted ? 5 : 3, 0, 7); g.fill(); });
+}
+$('#e_go').onclick = async () => {
+  const r = await fetch(`/api/projects/${state.project}/evolution`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ generations: +$('#e_gen').value, children: +$('#e_kids').value, margin: +$('#e_margin').value, patience_gens: +$('#e_pat').value, start_run: $('#e_start').value || null }) });
+  const j = await r.json(); $('#e_info').textContent = r.ok ? 'started' : (j.detail || 'failed');
+  if (r.ok) { EV.id = j.id; await loadEvolution(); }
+};
+$('#e_stop').onclick = async () => { await fetch(`/api/projects/${state.project}/evolution/${EV.id}/stop`, { method: 'POST' }); $('#e_phase').textContent = 'stopping after the current training…'; };
+$('#e_test').onclick = async () => {
+  if (!confirm('This reads the 2026 test block for the champion, once. Continue?')) return;
+  $('#e_testinfo').textContent = 'evaluating…';
+  const r = await fetch(`/api/projects/${state.project}/evolution/${EV.id}/test`, { method: 'POST' });
+  if (!r.ok) { $('#e_testinfo').textContent = (await r.json()).detail || 'failed'; return; }
+  refreshEvolution();
+};
+function renderEvoTest(t) {
+  if (!t) { $('#e_testtab').innerHTML = ''; return; }
+  $('#e_testinfo').textContent = `evaluated once on ${fmt(t.n, 0)} hours of the test block · validation score of this champion was ${t.validation_score.toFixed(4)}`;
+  const row = (name, e) => { const a = e.by_threshold[0], b = e.by_threshold.find(x => x.threshold === .55);
+    return `<tr><td>${name}</td><td>${e.log_loss.toFixed(4)}</td><td class="muted">${e.log_loss_const.toFixed(4)}</td><td>${e.auc.toFixed(3)}</td><td>${pct(a.accuracy)} [${pct(a.ci_low)}, ${pct(a.ci_high)}]</td><td>${b && b.accuracy != null ? pct(b.accuracy) + ' (' + fmt(b.n, 0) + ')' : '–'}</td></tr>`; };
+  $('#e_testtab').innerHTML = '<tr><th>Model</th><th>Log loss</th><th>Constant</th><th>AUC</th><th>Accuracy [95% CI]</th><th>Acc ≥55% (n)</th></tr>' + row('Neural net (champion)', t.champion) + row('Logistic baseline', t.logistic);
+}
+setInterval(() => { if (state.tab === 'evolution' && EV.st && ['running', 'starting'].includes(EV.st.state)) refreshEvolution(); }, 3000);
+const _resize5 = window.onresize; window.onresize = () => { _resize5 && _resize5(); if (state.tab === 'evolution' && EV.st) drawEvo(EV.st); };
+
+/* ---------- predictions tab ---------- */
+const P = { m: null };
+async function loadPredictions() {
+  const m = await api(`/api/projects/${state.project}/predictions/summary`).catch(() => null);
+  P.m = m; $('#p_out').style.display = m ? '' : 'none'; $('#p_csv').style.display = m ? '' : 'none';
+  if (!m) { $('#p_info').textContent = 'nothing exported yet: press Export predictions'; return; }
+  $('#p_csv').href = `/api/projects/${state.project}/predictions.csv`; $('#p_first').value = m.params.first_test;
+  renderPredictions();
+  const l = await api(`/api/projects/${state.project}/predictions/latest?n=24`);
+  $('#p_latest').innerHTML = '<tr><th>Hour (UTC)</th><th>P(up) raw</th><th>P(up) calibrated</th><th>Outcome</th></tr>' +
+    l.rows.map(r => `<tr><td>${r.t.replace('T', ' ').slice(0, 16)}</td><td>${(r.p_raw * 100).toFixed(1)}%</td><td><b>${(r.p_cal * 100).toFixed(1)}%</b></td><td>${r.y == null ? '<span class="muted">pending</span>' : r.y ? '<span style="color:var(--up)">up</span>' : '<span style="color:var(--down)">down</span>'}</td></tr>`).join('');
+}
+$('#p_go').onclick = async () => {
+  $('#p_info').textContent = 'exporting (≈15 s)…';
+  const r = await fetch(`/api/projects/${state.project}/predictions/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ first_test: $('#p_first').value }) });
+  if (!r.ok) { $('#p_info').textContent = 'failed: ' + ((await r.json()).detail || r.status); return; }
+  $('#p_info').textContent = ''; loadPredictions();
+};
+function renderPredictions() {
+  const m = P.m, a = m.all_hours;
+  $('#p_cards').innerHTML = [['Hours', fmt(m.hours, 0)], ['Labelled', fmt(m.labelled, 0)], ['From', m.first.slice(0, 10)], ['To', m.last.slice(0, 16).replace('T', ' ')], ['Recalibration from', m.calibrated_from || '–'], ['Horizon', m.params.horizon + 'h']]
+    .map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const row = (name, s, c) => `<tr><td>${name}</td><td>${s.log_loss.toFixed(4)}</td><td class="muted">${s.log_loss_const.toFixed(4)}</td><td>${s.auc.toFixed(3)}</td><td>${s.ece.toFixed(4)}</td><td style="color:${Math.abs(s.slope - 1) < .2 ? 'var(--up)' : '#f0b43c'}">${s.slope.toFixed(2)}</td><td>${pct(s.acc)}</td></tr>`;
+  $('#p_table').innerHTML = '<tr><th>Probability</th><th>Log loss</th><th>Constant</th><th>AUC</th><th>ECE</th><th>Slope</th><th>Accuracy</th></tr>' +
+    row('raw', a.raw) + row('calibrated', a.cal) + (m.calibrated_hours.raw ? `<tr><td colspan="7" class="muted" style="text-align:left;padding-top:10px">Only hours where recalibration was already active (from ${m.calibrated_from}):</td></tr>` + row('raw', m.calibrated_hours.raw) + row('calibrated', m.calibrated_hours.cal) : '') +
+    `<tr><td colspan="7" class="muted" style="text-align:left">n=${fmt(a.raw.n, 0)} · log loss below "Constant" (always predicting the base rate) means the probabilities carry information · ECE = average calibration error</td></tr>`;
+  $('#p_years').innerHTML = '<tr><th>Year</th><th>Hours</th><th>Constant ll</th><th>Raw ll</th><th>Raw AUC</th><th>Raw slope</th><th>Calibrated ll</th><th>Calibrated slope</th></tr>' +
+    Object.entries(m.by_year).map(([y, v]) => `<tr><td>${y}</td><td>${fmt(v.raw.n, 0)}</td><td class="muted">${v.raw.log_loss_const.toFixed(4)}</td><td style="color:var(${v.raw.log_loss < v.raw.log_loss_const ? '--up' : '--down'})">${v.raw.log_loss.toFixed(4)}</td><td>${v.raw.auc.toFixed(3)}</td><td>${v.raw.slope.toFixed(2)}</td><td style="color:var(${v.cal.log_loss < v.cal.log_loss_const ? '--up' : '--down'})">${v.cal.log_loss.toFixed(4)}</td><td>${v.cal.slope.toFixed(2)}</td></tr>`).join('');
+  drawRel();
+}
+function drawRel() {
+  const m = P.m; if (!m) return; const c = $('#p_rel'), g = c.getContext('2d'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v), L = 44, R = 12, T = 8, B = 28, pw = W - L - R, ph = H - T - B;
+  const pts = [['raw', '#8590a6'], ['cal', '#5b9dff']].map(([k, col]) => [m.all_hours[k].reliability, col]);
+  const all = pts.flatMap(([r]) => r.flatMap(b => [b.mean_p, b.up_rate])), lo = Math.min(0.42, ...all) - .01, hi = Math.max(0.58, ...all) + .01;
+  const x = v => L + (v - lo) / (hi - lo) * pw, y = v => T + (hi - v) / (hi - lo) * ph;
+  g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line');
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; g.textAlign = 'right'; g.beginPath(); g.moveTo(L, Math.round(y(v)) + .5); g.lineTo(L + pw, Math.round(y(v)) + .5); g.stroke(); g.fillText((v * 100).toFixed(0) + '%', L - 4, y(v) + 4); g.textAlign = 'center'; g.fillText((v * 100).toFixed(0) + '%', x(v), H - 12); }
+  g.fillText('predicted P(up)', L + pw / 2, H - 1); g.save(); g.translate(10, T + ph / 2); g.rotate(-Math.PI / 2); g.fillText('actual up rate', 0, 0); g.restore();
+  g.strokeStyle = '#3a4252'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x(lo), y(lo)); g.lineTo(x(hi), y(hi)); g.stroke(); g.setLineDash([]);
+  pts.forEach(([r, col]) => { g.strokeStyle = g.fillStyle = col; g.lineWidth = 1.6; g.beginPath(); r.forEach((b, i) => i ? g.lineTo(x(b.mean_p), y(b.up_rate)) : g.moveTo(x(b.mean_p), y(b.up_rate))); g.stroke(); r.forEach(b => { g.beginPath(); g.arc(x(b.mean_p), y(b.up_rate), 3.5, 0, 7); g.fill(); }); });
+}
+const _resize4 = window.onresize; window.onresize = () => { _resize4 && _resize4(); if (state.tab === 'predictions') drawRel(); };
+
+/* ---------- evaluation tab ---------- */
+const E = { bt: null, wf: null };
+const retPct = v => v == null ? '–' : `<span style="color:var(${v >= 0 ? '--up' : '--down'})">${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%</span>`;
+const bps = v => v == null ? '–' : v.toFixed(1);
+
+async function loadEvaluation() {
+  const d = await api(`/api/projects/${state.project}/runs`);
+  const done = d.runs.filter(r => r.val_loss != null && ['finished', 'stopped'].includes(r.state));
+  $('#b_run').innerHTML = done.length ? done.map(r => `<option value="${r.id}">${r.id} · ${r.groups ? r.groups.length : '?'} groups · w${r.model.window} · AUC ${r.val_auc ? r.val_auc.toFixed(3) : '–'}</option>`).join('') : '<option value="">no finished runs</option>';
+  if (T.sel && done.some(r => r.id === T.sel)) $('#b_run').value = T.sel;
+  await showSavedBacktest();
+  const w = await api(`/api/projects/${state.project}/evaluations/walkforward`).catch(() => null);
+  if (w) { E.wf = w; renderWF(); }
+}
+async function showSavedBacktest() {
+  const id = $('#b_run').value; if (!id) return;
+  const r = await api(`/api/projects/${state.project}/runs/${id}/backtest`).catch(() => null);
+  if (r) { E.bt = r; $('#b_fee').value = r.model.params.fee_bps; $('#b_slip').value = r.model.params.slippage_bps; $('#b_long').checked = r.model.params.long_only; renderBT(); } else { E.bt = null; $('#b_out').style.display = 'none'; $('#b_info').textContent = 'no backtest saved for this run yet: press Run backtest'; }
+}
+$('#b_run').onchange = showSavedBacktest;
+$('#b_go').onclick = async () => {
+  const id = $('#b_run').value; if (!id) return;
+  $('#b_info').textContent = 'running…';
+  const r = await fetch(`/api/projects/${state.project}/runs/${id}/backtest`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fee_bps: +$('#b_fee').value, slippage_bps: +$('#b_slip').value, long_only: $('#b_long').checked }) });
+  if (!r.ok) { $('#b_info').textContent = 'failed: ' + ((await r.json()).detail || r.status); return; }
+  E.bt = await r.json(); $('#b_info').textContent = ''; renderBT();
+};
+$('#b_thr').onchange = drawBT;
+
+function renderBT() {
+  const bt = E.bt; $('#b_out').style.display = '';
+  const head = '<tr><th>Model</th><th>Threshold</th><th>In market</th><th>Position changes</th><th>Gross return</th><th>Net return</th><th>Max drawdown</th><th>Sharpe</th><th>Break-even fee (bps/side)</th></tr>';
+  const rows = (name, d) => d.rows.map(r => `<tr><td>${name}</td><td>${r.threshold}</td><td>${pct(r.time_in_market)}</td><td>${fmt(r.position_changes, 0)}</td><td>${retPct(r.gross_return)}</td><td>${retPct(r.net_return)}</td><td>${pct(r.max_drawdown)}</td><td>${r.sharpe == null ? '–' : r.sharpe.toFixed(1)}</td><td><b>${bps(r.breakeven_bps)}</b></td></tr>`).join('');
+  $('#b_table').innerHTML = head + rows('Neural net', bt.model) + rows('Logistic', bt.logistic) +
+    `<tr><td colspan="9" class="muted" style="text-align:left">Buy &amp; hold over the same period: ${retPct(bt.model.buy_hold.return)} · fee ${bt.model.params.fee_bps} bps + slippage ${bt.model.params.slippage_bps} bps per side${bt.model.params.long_only ? ' · long only' : ''}</td></tr>`;
+  const fees = Object.keys(bt.model.fee_sweep[0].net_by_fee).sort((a, b) => a - b);
+  $('#b_sweep').innerHTML = `<tr><th>Model</th><th>Thr.</th>${fees.map(f => `<th>${f} bps</th>`).join('')}</tr>` +
+    [['Neural net', bt.model], ['Logistic', bt.logistic]].map(([n, d]) => d.fee_sweep.map(s => `<tr><td>${n}</td><td>${s.threshold}</td>${fees.map(f => `<td>${retPct(s.net_by_fee[f])}</td>`).join('')}</tr>`).join('')).join('');
+  const cur = $('#b_thr').value;
+  $('#b_thr').innerHTML = bt.model.rows.map(r => `<option>${r.threshold}</option>`).join(''); $('#b_thr').value = cur || '0.55';
+  if (!$('#b_thr').value) $('#b_thr').selectedIndex = 0;
+  drawBT();
+}
+function drawBT() {
+  const bt = E.bt; if (!bt) return; const k = $('#b_thr').value, m = bt.model.curves[k], l = bt.logistic.curves[k], h = bt.model.buy_hold.curve;
+  const S = [{ ys: m.v, color: '#5b9dff', name: 'neural net', w: 2 }, { ys: l.v, color: '#f0b43c', name: 'logistic', w: 1.6 }, { ys: h.v, color: '#8590a6', name: 'buy & hold', dash: [4, 3] }];
+  lineChart($('#b_chart'), S, { log: true, dec: 2, xl: m.t.map(t => t.slice(0, 7)), refs: [{ y: 1, color: '#262c39' }] });
+  $('#b_legend').innerHTML = S.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('') + '<span>start = 1.00 · net of costs</span>';
+}
+
+$('#w_go').onclick = async () => {
+  $('#w_info').textContent = 'running (≈10–30 s)…';
+  const r = await fetch(`/api/projects/${state.project}/evaluations/walkforward`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ first_test: $('#w_first').value, rolling_years: +$('#w_roll').value, threshold: +$('#w_thr').value, fee_bps: +$('#w_fee').value, long_only: $('#w_long').checked }) });
+  if (!r.ok) { $('#w_info').textContent = 'failed: ' + ((await r.json()).detail || r.status); return; }
+  E.wf = await r.json(); $('#w_info').textContent = ''; renderWF();
+};
+const SCHEME_COLORS = { fixed: '#8590a6', expanding: '#5b9dff', rolling: '#2ebd85' };
+function renderWF() {
+  const w = E.wf; $('#w_out').style.display = '';
+  const q = w.params; $('#w_first').value = q.first_test; $('#w_roll').value = q.rolling_years; $('#w_thr').value = q.threshold; $('#w_fee').value = q.fee_bps; $('#w_long').checked = q.long_only;
+  const desc = { fixed: 'Fixed (trained once, before the first quarter)', expanding: 'Expanding (retrained each quarter, all past data)', rolling: `Rolling (retrained each quarter, last ${q.rolling_years}y)` };
+  $('#w_summary').innerHTML = '<tr><th>Scheme</th><th>Accuracy (95% CI)</th><th>AUC</th><th>Gross return</th><th>Net return</th><th>Break-even fee (bps/side)</th></tr>' +
+    Object.entries(w.overall).map(([k, o]) => `<tr><td><span style="color:${SCHEME_COLORS[k]}">●</span> ${desc[k]}</td><td>${pct(o.acc)} [${pct(o.ci_low)}, ${pct(o.ci_high)}]</td><td>${o.auc.toFixed(3)}</td><td>${retPct(o.backtest.gross_return)}</td><td>${retPct(o.backtest.net_return)}</td><td><b>${bps(o.backtest.breakeven_bps)}</b></td></tr>`).join('') +
+    `<tr><td colspan="6" class="muted" style="text-align:left">${w.folds.length} quarters, ${w.folds[0].start} → ${w.params.end} · buy &amp; hold ${retPct(w.buy_hold.return)} · threshold ${q.threshold}, fee ${q.fee_bps} bps/side</td></tr>`;
+  const xl = w.folds.map(f => f.start.slice(0, 7)), S = Object.keys(w.overall).map(k => ({ name: k, color: SCHEME_COLORS[k], ys: w.folds.map(f => f.schemes[k].auc), w: 1.8 }));
+  lineChart($('#w_auc'), S, { dec: 3, xl, refs: [{ y: 0.5, color: '#8590a6' }] });
+  $('#w_aucL').innerHTML = S.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('') + '<span><i style="background:#8590a6"></i>0.5 = no skill</span>';
+  const E2 = Object.keys(w.overall).map(k => ({ name: k, color: SCHEME_COLORS[k], ys: w.overall[k].curve.v, w: 1.8 })).concat([{ name: 'buy & hold', color: '#d7dce6', ys: w.buy_hold.curve.v, dash: [4, 3], w: 1.2 }]);
+  const t = w.overall.fixed.curve.t;
+  lineChart($('#w_eq'), E2, { log: true, dec: 3, xl: t.map(x => x.slice(0, 7)), refs: [{ y: 1, color: '#262c39' }] });
+  $('#w_eqL').innerHTML = E2.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('');
+  $('#w_folds').innerHTML = '<tr><th>Quarter</th><th>Samples</th><th>Up rate</th>' + Object.keys(w.overall).map(k => `<th>${k} AUC</th><th>${k} acc</th><th>${k} net</th>`).join('') + '</tr>' +
+    w.folds.map(f => `<tr><td>${f.start}</td><td>${fmt(f.n, 0)}</td><td>${pct(f.up_rate)}</td>` + Object.keys(w.overall).map(k => { const m = f.schemes[k]; return `<td>${m.auc.toFixed(3)}</td><td>${pct(m.acc)}</td><td>${retPct(m.net_return)}</td>`; }).join('') + '</tr>').join('');
+}
+const _resize3 = window.onresize; window.onresize = () => { _resize3 && _resize3(); if (state.tab === 'evaluation') { drawBT(); if (E.wf) renderWF(); } };
+
+init().then(() => { const t = location.hash.slice(1); const b = t && document.querySelector(`nav button[data-tab="${t}"]`); if (b && t !== 'data') b.click(); }).catch(e => { document.body.insertAdjacentHTML('beforeend', `<pre style="color:#e5534b;padding:20px">${e.message}</pre>`); });
+</script>
+</body>
+</html>
